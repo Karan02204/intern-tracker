@@ -88,25 +88,17 @@ Refreshing several times in a row trips LinkedIn's HTTP 429. The app retries, th
 warns you rather than silently returning fewer jobs. **Wait ~1 minute between refreshes.**
 Wellfound and Startup Map are unaffected.
 
-### Refreshed data doesn't survive a hard reload
-Vercel's filesystem is **read-only**, so `/api/refresh` can't overwrite `data/jobs.json`. Fresh
-results live in the page for that session; a reload falls back to the snapshot in the repo.
+### Refreshed data doesn't survive a hard reload — unless you add a store
+Vercel's filesystem is **read-only**, so `/api/refresh` can't overwrite `data/jobs.json`.
 
-Your **applied marks are not affected** — those live in your browser.
+**Fix it in ~2 minutes:** Storage tab → **Create Database** → **Upstash → Redis** → Connect to
+Project → redeploy. The app auto-detects it and the badge next to the refresh button turns into
+`💾 persists (upstash)`.
 
-To update the committed baseline:
+Note: **"Vercel KV" no longer exists** as its own option — Vercel moved it to Upstash in the
+Marketplace. See **PERSISTENCE.md** for the full walkthrough, plus the Blob alternative.
 
-```bash
-cd scraper
-python3 aggregate.py --pages 4 --min-stipend 30000 --no-cache
-cd ../web
-# re-seed data/jobs.json from the Python output, then:
-git commit -am "refresh job data" && git push
-```
-
-Want refreshes to persist for everyone? Add **Vercel KV** (free tier) in the project's
-*Storage* tab and write the dataset there in `app/api/refresh/route.ts` — that write is already
-isolated in a try/catch, so it's a small change.
+Your **applied marks are not affected either way** — those live in your browser.
 
 ### Applied marks are per-browser
 localStorage doesn't sync between your laptop and phone. Use **Export backup** on the Applied

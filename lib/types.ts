@@ -47,6 +47,11 @@ export interface ScrapeMeta {
   min_stipend: number;
   stipend_data_available: number;
   notes?: string[];
+  storage?: {
+    backend: 'upstash' | 'blob' | 'filesystem' | 'none';
+    persisted: boolean;
+    source?: string;
+  };
 }
 
 export interface Dataset {

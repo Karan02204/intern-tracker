@@ -152,6 +152,28 @@ export default function JobsPage() {
         <span className="dot">·</span>
         <span>{meta ? Object.entries(meta.per_source_raw).map(([k, v]) => `${SRC_NAME[k] || k}: ${v}`).join(' · ') : ''}</span>
         <span style={{ flex: 1 }} />
+        {!loading && (
+          <a
+            href="/api/health"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`tag ${meta?.storage?.persisted ? 'pay' : 'nopay'}`}
+            style={{ textDecoration: 'none' }}
+            title={
+              !meta?.storage
+                ? 'This build predates the storage feature — deploy the latest commit. Click for diagnostics.'
+                : meta.storage.persisted
+                  ? `Refreshes are saved to ${meta.storage.backend} and survive reloads. Click for diagnostics.`
+                  : 'No storage configured — refreshed data lasts for this session only. Click for diagnostics.'
+            }
+          >
+            {!meta?.storage
+              ? '⚠ old build — redeploy'
+              : meta.storage.persisted
+                ? `💾 persists (${meta.storage.backend})`
+                : '⚠ session only'}
+          </a>
+        )}
         <button className="btn" onClick={refresh} disabled={refreshing}>
           {refreshing ? <><span className="spin" /> Fetching…</> : '↻ Fetch new data'}
         </button>

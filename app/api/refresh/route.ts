@@ -1,18 +1,16 @@
 import { NextResponse } from 'next/server';
-import { promises as fs } from 'fs';
-import path from 'path';
 import { scrapeAll } from '@/lib/scrape';
+import { writeSnapshot } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // Vercel Hobby ceiling
 
 /**
- * Live re-scrape. Called by the Refresh button.
+ * Live re-scrape, then persist.
  *
- * Returns the fresh dataset directly to the browser. It also tries to persist
- * to data/jobs.json, which succeeds in local dev and is silently skipped on
- * Vercel (read-only filesystem) — the client keeps the fresh data in memory
- * either way.
+ * Persistence auto-detects the backend (Upstash Redis → Blob → filesystem).
+ * If none is configured the data still returns to the browser for this
+ * session; the response says so explicitly.
  */
 export async function POST(req: Request) {
   const started = Date.now();
@@ -28,22 +26,18 @@ export async function POST(req: Request) {
       unknownStipend,
       pages: 3,
       stipendLookups: 24,
-      deadlineMs: 40000,
+      deadlineMs: 38000,
     });
 
-    try {
-      const p = path.join(process.cwd(), 'data', 'jobs.json');
-      await fs.mkdir(path.dirname(p), { recursive: true });
-      await fs.writeFile(p, JSON.stringify(data, null, 2), 'utf-8');
-      data.meta.notes = [...(data.meta.notes || []), 'snapshot saved to disk'];
-    } catch {
-      data.meta.notes = [
-        ...(data.meta.notes || []),
-        'read-only filesystem — data is live in this session but not persisted',
-      ];
-    }
+    const saved = await writeSnapshot(data);
 
-    data.meta.notes = [...(data.meta.notes || []), `took ${((Date.now() - started) / 1000).toFixed(1)}s`];
+    data.meta.notes = [
+      ...(data.meta.notes || []),
+      saved.message,
+      `took ${((Date.now() - started) / 1000).toFixed(1)}s`,
+    ];
+    data.meta.storage = { backend: saved.backend, persisted: saved.ok };
+
     return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err: any) {
     return NextResponse.json(

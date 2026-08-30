@@ -1,37 +1,39 @@
 import { NextResponse } from 'next/server';
-import { promises as fs } from 'fs';
-import path from 'path';
-import type { Dataset } from '@/lib/types';
+import { readSnapshot } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Serve the last saved dataset.
+ * Serve the newest snapshot.
  *
- * On Vercel the filesystem is read-only, so we ship data/jobs.json inside the
- * bundle and read it from there. The Refresh button calls /api/refresh, which
- * re-scrapes live and returns fresh data to the client without writing to disk.
+ * Order: configured store (Upstash / Blob) → data/jobs.json bundled in the repo.
+ * So after a refresh persists, a hard reload shows the FRESH data, not the
+ * stale committed copy.
  */
 export async function GET() {
-  try {
-    const p = path.join(process.cwd(), 'data', 'jobs.json');
-    const raw = await fs.readFile(p, 'utf-8');
-    const data: Dataset = JSON.parse(raw);
-    return NextResponse.json(data, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  } catch {
+  const { data, backend, from } = await readSnapshot();
+
+  if (!data) {
     return NextResponse.json(
       {
         meta: {
           scraped_at: '', location: 'Bangalore', sources: [], per_source_raw: {},
           total_scanned: 0, internships_found: 0, strict_swe: 0, tech_adjacent: 0,
           min_stipend: 0, stipend_data_available: 0,
-          notes: ['No snapshot found — click Refresh to fetch live data.'],
+          notes: ['No snapshot found — click "Fetch new data".'],
+          storage: { backend, persisted: false },
         },
         roles: [],
       },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   }
+
+  data.meta.storage = {
+    backend,
+    persisted: from !== 'bundled' && from !== 'none',
+    source: from,
+  };
+
+  return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
 }
